@@ -35,6 +35,8 @@ body{background:var(--bg);color:var(--ink);font:16px/1.55 Heebo,"Segoe UI",Arial
 h1{font-size:clamp(28px,4vw,40px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:800}
 h2{font-size:20px;margin:0 0 14px;font-weight:700}
 .top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.mnav{display:flex;align-items:center;gap:10px;margin-top:14px}
+.mnav b{font-size:20px;font-weight:700;min-width:7.5em;text-align:center}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:12px 0 2px;scrollbar-width:none}
 .chip{flex:none;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:8px 14px;font:inherit;font-size:15px;cursor:pointer;min-height:40px}
 .chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -118,6 +120,7 @@ legend{font-weight:700;padding:0 6px}
 </form></section>
 <header class="band"><div class="wrap">
   <div class="top"><h1>הכסף שלי בכרטיס</h1><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="m" id="sync" style="color:var(--mute);font-size:14px"></span><button class="chip" type="button" id="csvB" hidden>ייצוא לאקסל</button><button class="chip" type="button" id="outB" hidden>יציאה</button></div></div>
+  <div class="mnav"><button class="chip" type="button" id="mPrev" aria-label="החודש הקודם">→</button><b id="mLabel"></b><button class="chip" type="button" id="mNext" aria-label="החודש הבא">←</button></div>
   <div class="chips" id="charges" role="group" aria-label="בחירת חיוב"></div>
 </div></header>
 
@@ -206,6 +209,7 @@ const m0=n=>"₪"+nf0.format(Math.round(n)),m2=n=>"₪"+nf2.format(n);
 const lab=iso=>{const [y,m,d]=String(iso).split("-");return +d+"."+(+m)+"."+String(y).slice(2)};
 const todayISO=()=>{const t=new Date();return t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0")};
 const nextCharges=()=>{const t=new Date(),out=[];let y=t.getFullYear(),m=t.getMonth()+(t.getDate()>2?1:0);for(let i=0;i<4;i++){const d=new Date(y,m+i,2);out.push(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-02")}return out};
+let pending=new Set(),flushing=false;
 let all=[],cur=null,sb=null,user=null,editing=null,lastDel=null,toastT=0,delArm=false;
 let fm={cat:"אחר",own:"שלי",stat:""};
 
@@ -222,10 +226,14 @@ function calc(e){
 const stTag=c=>c.st==="mine"?"":c.st==="done"?'<span class="tag done">הוחזר</span>':c.st==="part"?'<span class="tag part">חלקי · נשאר '+m0(c.rem)+'</span>':'<span class="tag wait">מחכה '+m0(c.rem)+'</span>';
 
 function charges(){const s=new Set(all.map(e=>e.charge).filter(Boolean));return [...s].sort()}
+const addMonth=(iso,n)=>{const [y,m]=String(iso).split("-").map(Number);const d=new Date(y,m-1+n,2);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-02"};
+const monthName=iso=>{const [y,m]=String(iso).split("-").map(Number);return new Date(y,m-1,2).toLocaleDateString("he-IL",{month:"long",year:"numeric"})};
 function pickDefault(){const cs=charges(),t=todayISO();return cs.find(c=>c>=t)||cs[cs.length-1]||nextCharges()[0]}
 
 function render(){
-  const cs=charges();if(!cur||!cs.includes(cur))cur=pickDefault();
+  if(!cur)cur=pickDefault();
+  const cs=[...new Set(charges().concat([cur]))].sort();
+  $("mLabel").textContent="חיוב "+monthName(cur);
   $("charges").innerHTML=cs.map(c=>'<button class="chip" type="button" data-c="'+esc(c)+'" aria-pressed="'+(c===cur)+'">חיוב '+esc(lab(c))+'</button>').join("")||'<span class="m" style="color:var(--mute)">עוד אין חיובים</span>';
   const L=all.filter(e=>e.charge===cur).map(e=>({e,c:calc(e)}));
   const sum=f=>L.reduce((s,x)=>s+f(x.c),0);
@@ -257,7 +265,7 @@ function render(){
   // list
   const q=$("q").value.trim().toLowerCase(),fo=$("fOwn").value,fc=$("fCard").value,fk=$("fCat").value;
   const R=L.filter(x=>(!q||String(x.e.desc).toLowerCase().includes(q))&&(!fc||x.e.card===fc)&&(!fk||(x.e.cat||"אחר")===fk)&&(fo==="all"||(fo==="mine"&&x.c.exp===0)||(fo==="other"&&x.c.exp>0)||(fo==="open"&&x.c.rem>0))).sort((a,b)=>String(b.e.date).localeCompare(String(a.e.date))||(b.e.id-a.e.id));
-  $("rows").innerHTML=R.map(x=>'<button type="button" class="row" data-id="'+esc(x.e.id)+'"><i class="c" style="background:'+(CCOL[x.e.cat]||"#868e96")+'"></i><span><span class="t">'+esc(x.e.desc)+'</span><br><span class="m">'+esc(lab(x.e.date))+' · '+esc(x.e.cat||"אחר")+' · '+esc(x.e.card||"")+(x.e.owner&&x.e.owner!=="שלי"?' · '+esc(x.e.owner):'')+'</span></span>'+(stTag(x.c)||'<span></span>')+'<span class="a">'+m2(x.c.a)+'</span></button>').join("")||'<div class="empty">'+(L.length?"אין עסקאות שמתאימות לסינון":"אין עדיין עסקאות בחיוב הזה")+'</div>';
+  $("rows").innerHTML=R.map(x=>'<button type="button" class="row" data-id="'+esc(x.e.id)+'"><i class="c" style="background:'+(CCOL[x.e.cat]||"#868e96")+'"></i><span><span class="t">'+esc(x.e.desc)+'</span><br><span class="m">'+esc(lab(x.e.date))+' · '+esc(x.e.cat||"אחר")+' · '+esc(x.e.card||"")+(x.e.owner&&x.e.owner!=="שלי"?' · '+esc(x.e.owner):'')+(pending.has(x.e.uid)?' · <b style="color:var(--due)">ממתין לסנכרון</b>':'')+'</span></span>'+(stTag(x.c)||'<span></span>')+'<span class="a">'+m2(x.c.a)+'</span></button>').join("")||'<div class="empty">'+(L.length?"אין עסקאות שמתאימות לסינון":"אין עדיין עסקאות בחיוב הזה")+'</div>';
 }
 
 function segs(el,list,key,cols){el.innerHTML=list.map(v=>'<button type="button" class="chip" data-v="'+esc(v)+'" aria-pressed="'+(fm[key]===v)+'"'+(cols&&cols[v]?' style="border-inline-start:6px solid '+cols[v]+'"':'')+'>'+esc(v)+'</button>').join("")}
@@ -267,12 +275,12 @@ function paintSegs(){segs($("iCat"),CATS.map(c=>c[0]),"cat",CCOL);segs($("iOwn")
 function openDlg(e,focusRefund){
   editing=e||null;delArm=false;$("delB").textContent="מחיקה";$("delB").hidden=!e;$("err").textContent="";
   $("dlgT").textContent=e?"עריכת הוצאה #"+e.id:"הוצאה חדשה";
-  const ch=[...new Set(charges().concat(nextCharges()))].sort();
+  const ch=[...new Set(charges().concat(nextCharges(),cur?[cur]:[]))].sort();
   $("iCharge").innerHTML=ch.map(c=>'<option value="'+esc(c)+'">חיוב '+esc(lab(c))+'</option>').join("");
   $("iCard").innerHTML=CARDS.concat(e&&e.card&&!CARDS.includes(e.card)?[e.card]:[]).map(c=>'<option>'+esc(c)+'</option>').join("");
   $("iMeth").innerHTML=METH.map(c=>'<option value="'+esc(c)+'">'+(c?esc(c):"—")+'</option>').join("");
   $("iDesc").value=e?e.desc:"";$("iAmt").value=e?e.amount:"";$("iDate").value=e?e.date:todayISO();
-  $("iCharge").value=e?e.charge:(cur&&cur>=todayISO()?cur:nextCharges()[0]);
+  $("iCharge").value=e?e.charge:(cur||nextCharges()[0]);
   $("iCard").value=e?(e.card||CARDS[0]):(localStorageGet("card")||CARDS[0]);
   $("iPayer").value=e&&e.payer||"";$("iExp").value=e&&e.expected!=null?e.expected:"";$("iRet").value=e&&e.returned?e.returned:"";
   $("iMeth").value=e&&e.method||"";$("iNotes").value=e&&e.notes||"";
@@ -283,11 +291,53 @@ function openDlg(e,focusRefund){
 function localStorageGet(k){try{return localStorage.getItem("kesef-"+k)}catch(_){return null}}
 function localStorageSet(k,v){try{localStorage.setItem("kesef-"+k,v)}catch(_){}}
 const fromRow=r=>({uid:r.uid,id:r.id,charge:r.charge,date:r.date,desc:r.description,cat:r.cat,amount:+r.amount,owner:r.who,card:r.card,payer:r.payer,expected:r.expected==null?null:+r.expected,returned:r.returned==null?null:+r.returned,method:r.method,status:r.status,notes:r.notes});
-const toRow=e=>({owner:user.id,id:e.id,charge:e.charge,date:e.date,description:e.desc,cat:e.cat,amount:e.amount,who:e.owner,card:e.card,payer:e.payer,expected:e.expected,returned:e.returned,method:e.method,status:e.status,notes:e.notes});
+const toRow=e=>({owner:me(),id:e.id,charge:e.charge,date:e.date,description:e.desc,cat:e.cat,amount:e.amount,who:e.owner,card:e.card,payer:e.payer,expected:e.expected,returned:e.returned,method:e.method,status:e.status,notes:e.notes});
 const num=v=>v===""||v==null?null:Math.round(parseFloat(v)*100)/100;
 
+const LS={get:k=>{try{return JSON.parse(localStorage.getItem(k))}catch(_){return null}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(_){}},del:k=>{try{localStorage.removeItem(k)}catch(_){}}};
+function me(){return (user&&user.id)||LS.get("kesef-last-uid")}
+const cacheKey=()=>"kesef-cache-"+me(),queueKey=()=>"kesef-queue-"+me();
+const newUid=()=>(crypto.randomUUID?crypto.randomUUID():"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16)));
+const isNet=err=>!navigator.onLine||/fetch|network|load failed|timeout/i.test(String(err&&err.message||err));
+function queue(){return LS.get(queueKey())||[]}
+function setQueue(q){LS.set(queueKey(),q);pending=new Set(q.map(o=>o.uid));updSync()}
+function updSync(){const n=queue().length;$("sync").textContent=n?n+" שינויים ממתינים לסנכרון":(navigator.onLine?"מעודכן":"לא מחובר")}
+function applyOp(op){if(op.op==="del"){all=all.filter(e=>e.uid!==op.uid);return}const e=fromRow(op.row);const i=all.findIndex(x=>x.uid===e.uid);if(i>=0)all[i]=e;else all.push(e)}
+function applyQueue(){queue().forEach(applyOp);pending=new Set(queue().map(o=>o.uid))}
+function saveCache(){if(me())LS.set(cacheKey(),{at:Date.now(),rows:all})}
+async function persist(op){
+  if(navigator.onLine&&sb&&user){
+    try{
+      const r=op.op==="del"?await sb.from("expenses").delete().eq("uid",op.uid):await sb.from("expenses").upsert(op.row,{onConflict:"uid"});
+      if(!r.error){await load();return "online"}
+      if(!isNet(r.error))throw r.error;
+    }catch(x){if(!isNet(x))throw x}
+  }
+  const q=queue();q.push(op);setQueue(q);applyOp(op);saveCache();render();return "queued";
+}
+async function flush(){
+  if(flushing||!sb||!user||!navigator.onLine)return;
+  const q=queue();if(!q.length)return;flushing=true;let dropped=0;
+  try{
+    while(q.length){
+      const o=q[0];let r;
+      try{
+        if(o.op==="del")r=await sb.from("expenses").delete().eq("uid",o.uid);
+        else{
+          r=await sb.from("expenses").upsert(o.row,{onConflict:"uid"});
+          if(r.error&&r.error.code==="23505"){const m=await sb.from("expenses").select("id").order("id",{ascending:false}).limit(1);o.row.id=((m.data&&m.data[0]&&m.data[0].id)||0)+1;r=await sb.from("expenses").upsert(o.row,{onConflict:"uid"})}
+        }
+      }catch(x){r={error:x}}
+      if(r.error&&isNet(r.error))break;
+      if(r.error)dropped++;
+      q.shift();setQueue(q);
+    }
+  }finally{flushing=false}
+  if(dropped)toast(dropped+" שינויים לא נשמרו בשרת. בדוק אותם",null);
+}
+
 async function save(ev){
-  ev.preventDefault();if(!sb||!user){$("err").textContent="צריך להתחבר קודם";return}
+  ev.preventDefault();if(!me()){$("err").textContent="צריך להתחבר קודם";return}
   const desc=$("iDesc").value.trim(),amount=num($("iAmt").value),date=$("iDate").value;
   if(!desc||!amount||amount<=0||!date){$("err").textContent="צריך תיאור, סכום ותאריך";return}
   const id=editing?editing.id:Math.max(0,...all.map(e=>+e.id||0))+1;
@@ -295,21 +345,22 @@ async function save(ev){
   const body={id,charge:$("iCharge").value,date,desc,cat:fm.cat,amount,owner:fm.own,card:$("iCard").value,
     payer:mineOnly?null:($("iPayer").value.trim()||null),expected:mineOnly?null:num($("iExp").value),returned:mineOnly?null:num($("iRet").value),
     method:mineOnly?null:($("iMeth").value||null),status:mineOnly?null:(fm.stat||null),notes:$("iNotes").value.trim()||null};
+  const row=Object.assign(toRow(body),{uid:editing?editing.uid:newUid()});
   $("saveB").disabled=true;$("err").textContent="";$("sync").textContent="שומר…";
   try{
-    const r=editing?await sb.from("expenses").update(toRow(body)).eq("uid",editing.uid):await sb.from("expenses").insert(toRow(body));
-    if(r.error)throw r.error;
-    localStorageSet("card",body.card);cur=body.charge;$("dlg").close();toast(editing?"נשמר":"נוספה הוצאה #"+id,null);await load();
-  }catch(x){$("err").textContent=x&&x.code==="23505"?"המספר כבר תפוס, רענן ונסה שוב":"השמירה נכשלה, בדוק חיבור ונסה שוב"}
-  finally{$("saveB").disabled=false}
+    const how=await persist({op:"up",uid:row.uid,row});
+    localStorageSet("card",body.card);cur=body.charge;$("dlg").close();render();
+    toast(how==="queued"?"נשמר בטלפון. יסונכרן כשיחזור חיבור":(editing?"נשמר":"נוספה הוצאה #"+id),null);
+  }catch(x){$("err").textContent=x&&x.code==="23505"?"המספר כבר תפוס, רענן ונסה שוב":"השמירה נכשלה. נסה שוב"}
+  finally{$("saveB").disabled=false;updSync()}
 }
 async function del(){
-  if(!editing||!sb)return;
+  if(!editing||!me())return;
   if(!delArm){delArm=true;$("delB").textContent="למחוק? לחץ שוב";return}
-  const e=editing;const r=await sb.from("expenses").delete().eq("uid",e.uid);
-  if(r.error){$("err").textContent="המחיקה נכשלה";return}
-  $("dlg").close();lastDel=e;await load();
-  toast("ההוצאה נמחקה",async()=>{const x=await sb.from("expenses").insert(toRow(lastDel));if(!x.error)await load()});
+  const e=editing;
+  try{await persist({op:"del",uid:e.uid})}catch(_){$("err").textContent="המחיקה נכשלה";return}
+  $("dlg").close();lastDel=e;
+  toast("ההוצאה נמחקה",async()=>{const row=Object.assign(toRow(lastDel),{uid:lastDel.uid});await persist({op:"up",uid:row.uid,row})});
 }
 function toast(t,undo){$("toastT").textContent=t;$("toastU").style.display=undo?"":"none";$("toastU").onclick=async()=>{$("toast").style.display="none";if(undo)try{await undo()}catch(_){}};$("toast").style.display="flex";clearTimeout(toastT);toastT=setTimeout(()=>$("toast").style.display="none",6000)}
 
@@ -328,16 +379,26 @@ render();
 const st=$("status");
 function note(t){st.hidden=!t;st.textContent=t||""}
 const SB_URL="https://cmoagzwcnsnrbpzgoahi.supabase.co",SB_KEY="sb_publishable_Iz49XX2Hk-DPDavSPM-r7g_LrIzEeYT";
-async function load(){
-  if(!sb||!user)return;
-  const {data,error}=await sb.from("expenses").select("*").order("id");
-  if(error){note("לא הצלחתי לטעון את הנתונים. בדוק חיבור לאינטרנט.");return}
-  all=data.map(fromRow);note("");$("sync").textContent="מעודכן";render();
+function fromCache(){
+  const c=LS.get(cacheKey());
+  if(c){all=c.rows||[];applyQueue();note("אין חיבור לאינטרנט. מוצגים הנתונים מ-"+new Date(c.at).toLocaleString("he-IL",{dateStyle:"short",timeStyle:"short"})+". מה שתוסיף יישמר בטלפון ויסונכרן כשהחיבור יחזור.");render()}
+  else note("אין חיבור לאינטרנט, ועוד אין נתונים שמורים בטלפון.");
+  updSync();
 }
+async function load(){
+  if(!me())return;
+  if(!sb||!user||!navigator.onLine){fromCache();return}
+  await flush();
+  let res;try{res=await sb.from("expenses").select("*").order("id")}catch(x){res={error:x}}
+  if(res.error){fromCache();return}
+  all=res.data.map(fromRow);applyQueue();saveCache();note("");updSync();render();
+}
+function showApp(on){$("login").hidden=on;$("addBtn").hidden=!on;$("outB").hidden=!user;$("csvB").hidden=!on}
 function setUser(u){
   const was=user&&user.id;user=u||null;
-  $("login").hidden=!!user;$("addBtn").hidden=!user;$("outB").hidden=!user;$("csvB").hidden=!user;
-  if(user&&was!==user.id)load();if(!user){all=[];render()}
+  if(user){LS.set("kesef-last-uid",user.id);showApp(true);if(was!==user.id)load();return}
+  if(!navigator.onLine&&LS.get("kesef-last-uid")&&LS.get(cacheKey())){showApp(true);fromCache();return}
+  showApp(false);all=[];render();
 }
 async function auth(kind){
   const email=$("lEmail").value.trim(),password=$("lPass").value;$("lErr").textContent="";
@@ -358,10 +419,14 @@ function csv(){
 }
 $("lForm").addEventListener("submit",ev=>{ev.preventDefault();auth("in")});
 $("lUp").addEventListener("click",()=>auth("up"));
-$("outB").addEventListener("click",async()=>{await sb.auth.signOut()});
+$("outB").addEventListener("click",async()=>{const k=[cacheKey(),queueKey()];if(queue().length&&!navigator.onLine){toast("יש שינויים שלא סונכרנו. התחבר לאינטרנט לפני יציאה",null);return}k.forEach(LS.del);LS.del("kesef-last-uid");await sb.auth.signOut()});
 $("csvB").addEventListener("click",csv);
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")load()});
-if(!window.supabase){note("לא הצלחתי לטעון את רכיב החיבור. בדוק אינטרנט ורענן.")}
+window.addEventListener("online",()=>{updSync();load()});
+window.addEventListener("offline",()=>{updSync();if(me())fromCache()});
+$("mPrev").addEventListener("click",()=>{cur=addMonth(cur||pickDefault(),-1);render()});
+$("mNext").addEventListener("click",()=>{cur=addMonth(cur||pickDefault(),1);render()});
+if(!window.supabase){setUser(null)}
 else{
   sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
   sb.auth.getSession().then(({data})=>setUser(data.session&&data.session.user));
