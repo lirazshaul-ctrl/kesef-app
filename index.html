@@ -208,7 +208,7 @@ const nf0=new Intl.NumberFormat("he-IL",{maximumFractionDigits:0}),nf2=new Intl.
 const m0=n=>"₪"+nf0.format(Math.round(n)),m2=n=>"₪"+nf2.format(n);
 const lab=iso=>{const [y,m,d]=String(iso).split("-");return +d+"."+(+m)+"."+String(y).slice(2)};
 const todayISO=()=>{const t=new Date();return t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0")};
-const nextCharges=()=>{const t=new Date(),out=[];let y=t.getFullYear(),m=t.getMonth()+(t.getDate()>2?1:0);for(let i=0;i<4;i++){const d=new Date(y,m+i,2);out.push(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-02")}return out};
+const nextCharges=()=>{const t=new Date(),out=[];let y=t.getFullYear(),m=t.getMonth()+(t.getDate()>=2?1:0);for(let i=0;i<4;i++){const d=new Date(y,m+i,2);out.push(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-02")}return out};
 let pending=new Set(),flushing=false;
 let all=[],cur=null,sb=null,user=null,editing=null,lastDel=null,toastT=0,delArm=false;
 let fm={cat:"אחר",own:"שלי",stat:""};
@@ -228,7 +228,7 @@ const stTag=c=>c.st==="mine"?"":c.st==="done"?'<span class="tag done">הוחזר
 function charges(){const s=new Set(all.map(e=>e.charge).filter(Boolean));return [...s].sort()}
 const addMonth=(iso,n)=>{const [y,m]=String(iso).split("-").map(Number);const d=new Date(y,m-1+n,2);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-02"};
 const monthName=iso=>{const [y,m]=String(iso).split("-").map(Number);return new Date(y,m-1,2).toLocaleDateString("he-IL",{month:"long",year:"numeric"})};
-function pickDefault(){const cs=charges(),t=todayISO();return cs.find(c=>c>=t)||cs[cs.length-1]||nextCharges()[0]}
+function pickDefault(){const cs=charges(),t=todayISO();return cs.find(c=>c>t)||cs[cs.length-1]||nextCharges()[0]}
 
 function render(){
   if(!cur)cur=pickDefault();

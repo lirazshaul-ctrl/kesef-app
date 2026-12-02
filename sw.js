@@ -1,5 +1,5 @@
 // Keeps the app usable offline. Expense data is cached by the page itself (localStorage) and synced when back online.
-const CACHE = "kesef-v4";
+const CACHE = "kesef-v5";
 const SHELL = ["./", "index.html", "manifest.json", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 const LIB = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js";
 const CDN = ["cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com"];
