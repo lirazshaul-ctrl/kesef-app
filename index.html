@@ -91,6 +91,15 @@ h2{font-size:20px;margin:0 0 14px;font-weight:700}
 .fab{position:fixed;inset-inline-start:max(16px,env(safe-area-inset-left,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));z-index:5;box-shadow:0 4px 14px rgba(0,0,0,.25);font-size:17px;padding:14px 22px}
 dialog{border:0;border-radius:18px;padding:0;width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);background:var(--bg);color:var(--ink)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
+.bk{padding:20px;display:grid;gap:14px}
+.bkrow{display:flex;align-items:center;gap:10px;justify-content:space-between;border-bottom:1px solid var(--line);padding:10px 0}
+.bkrow b{display:block}.bkrow small{color:var(--mute)}
+.bkrow .acts2{display:flex;gap:6px;flex:none}
+.bkview{overflow:auto;max-height:60dvh;border:1px solid var(--line);border-radius:10px}
+.bkview table{border-collapse:collapse;font-size:13px;white-space:nowrap}
+.bkview th,.bkview td{border-bottom:1px solid var(--line);padding:6px 10px;text-align:right}
+.bkview th{position:sticky;top:0;background:var(--acc);color:#111}
+.bktabs{display:flex;gap:6px;overflow-x:auto}
 form{padding:20px;display:grid;gap:14px}
 .f{display:grid;gap:6px}
 .f label,.lg{font-size:14px;color:var(--mute);font-weight:500}
@@ -119,7 +128,7 @@ legend{font-weight:700;padding:0 6px}
   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn y" id="lIn" type="submit">כניסה</button><button class="btn ghost" id="lUp" type="button">הרשמה ראשונה</button></div>
 </form></section>
 <header class="band"><div class="wrap">
-  <div class="top"><h1>הכסף שלי בכרטיס</h1><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="m" id="sync" style="color:var(--mute);font-size:14px"></span><button class="chip" type="button" id="csvB" hidden>ייצוא לאקסל</button><button class="chip" type="button" id="outB" hidden>יציאה</button></div></div>
+  <div class="top"><h1>הכסף שלי בכרטיס</h1><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="m" id="sync" style="color:var(--mute);font-size:14px"></span><button class="chip" type="button" id="csvB" hidden>ייצוא לאקסל</button><button class="chip" type="button" id="bkB" hidden>גיבויים</button><button class="chip" type="button" id="outB" hidden>יציאה</button></div></div>
   <div class="mnav"><button class="chip" type="button" id="mPrev" aria-label="החודש הקודם">→</button><b id="mLabel"></b><button class="chip" type="button" id="mNext" aria-label="החודש הבא">←</button></div>
   <div class="chips" id="charges" role="group" aria-label="בחירת חיוב"></div>
 </div></header>
@@ -191,6 +200,19 @@ legend{font-weight:700;padding:0 6px}
     <button class="btn red" type="button" id="delB">מחיקה</button>
   </div>
 </form>
+</dialog>
+
+<dialog id="bkDlg" aria-labelledby="bkT">
+<div class="bk">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 id="bkT" style="margin:0">גיבויים חודשיים</h2><button class="btn ghost" type="button" id="bkClose">סגירה</button></div>
+  <p class="m" style="margin:0;color:var(--mute)">קובץ אקסל של כל ההוצאות נשמר אוטומטית ב-3 לכל חודש.</p>
+  <div id="bkList"></div>
+  <div id="bkPrev" hidden>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><b id="bkPT"></b><button class="chip" type="button" id="bkBack">חזרה לרשימה</button></div>
+    <div class="bktabs" id="bkTabs" role="group" aria-label="גיליונות"></div>
+    <div class="bkview" id="bkView" style="margin-top:8px"></div>
+  </div>
+</div>
 </dialog>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -393,7 +415,7 @@ async function load(){
   if(res.error){fromCache();return}
   all=res.data.map(fromRow);applyQueue();saveCache();note("");updSync();render();
 }
-function showApp(on){$("login").hidden=on;$("addBtn").hidden=!on;$("outB").hidden=!user;$("csvB").hidden=!on}
+function showApp(on){$("login").hidden=on;$("addBtn").hidden=!on;$("outB").hidden=!user;$("csvB").hidden=!on;$("bkB").hidden=!on}
 function setUser(u){
   const was=user&&user.id;user=u||null;
   if(user){LS.set("kesef-last-uid",user.id);showApp(true);if(was!==user.id)load();return}
@@ -421,6 +443,44 @@ $("lForm").addEventListener("submit",ev=>{ev.preventDefault();auth("in")});
 $("lUp").addEventListener("click",()=>auth("up"));
 $("outB").addEventListener("click",async()=>{const k=[cacheKey(),queueKey()];if(queue().length&&!navigator.onLine){toast("יש שינויים שלא סונכרנו. התחבר לאינטרנט לפני יציאה",null);return}k.forEach(LS.del);LS.del("kesef-last-uid");await sb.auth.signOut()});
 $("csvB").addEventListener("click",csv);
+// ---- backups (Supabase Storage bucket "backups", folder = user id) ----
+const bkName=n=>{const [y,m]=n.replace(".xlsx","").split("-").map(Number);return "גיבוי "+new Date(y,m-1,2).toLocaleDateString("he-IL",{month:"long",year:"numeric"})};
+const bkSize=b=>b>1048576?(b/1048576).toFixed(1)+" MB":Math.max(1,Math.round(b/1024))+" KB";
+async function bkGet(n){const {data,error}=await sb.storage.from("backups").download(me()+"/"+n);if(error)throw error;return data}
+async function bkOpen(){
+  $("bkPrev").hidden=true;$("bkList").hidden=false;$("bkDlg").showModal();
+  if(!navigator.onLine){$("bkList").innerHTML='<div class="empty">צריך חיבור לאינטרנט כדי לראות גיבויים</div>';return}
+  $("bkList").innerHTML='<div class="empty">טוען…</div>';
+  const {data,error}=await sb.storage.from("backups").list(me(),{limit:200,sortBy:{column:"name",order:"desc"}});
+  const files=(data||[]).filter(f=>/\.xlsx$/.test(f.name));
+  if(error){$("bkList").innerHTML='<div class="empty">לא הצלחתי לטעון את הגיבויים</div>';return}
+  $("bkList").innerHTML=files.map(f=>'<div class="bkrow"><span><b>'+esc(bkName(f.name))+'</b><small>'+esc(f.name)+' · '+bkSize((f.metadata&&f.metadata.size)||0)+'</small></span><span class="acts2"><button class="chip" type="button" data-v="'+esc(f.name)+'">צפייה</button><button class="chip" type="button" data-d="'+esc(f.name)+'">הורדה</button></span></div>').join("")||'<div class="empty">עוד אין גיבויים. הראשון ייווצר ב-3 לחודש.</div>';
+}
+async function bkDownload(n){
+  try{const blob=await bkGet(n);const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="kesef-backup-"+n;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+  catch(_){toast("ההורדה נכשלה",null)}
+}
+let XLSXp=null;
+const loadXLSX=()=>XLSXp||(XLSXp=new Promise((ok,no)=>{const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";s.onload=()=>ok(window.XLSX);s.onerror=()=>{XLSXp=null;no()};document.head.appendChild(s)}));
+async function bkView(n){
+  $("bkList").hidden=true;$("bkPrev").hidden=false;$("bkPT").textContent=bkName(n);$("bkTabs").innerHTML="";$("bkView").innerHTML='<div class="empty">טוען…</div>';
+  try{
+    const [X,blob]=await Promise.all([loadXLSX(),bkGet(n)]);
+    const wb=X.read(await blob.arrayBuffer(),{type:"array"});
+    const show=i=>{
+      [...$("bkTabs").children].forEach((b,k)=>b.setAttribute("aria-pressed",k===i));
+      const rows=X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[i]],{header:1,raw:false,defval:""});
+      const h=rows.shift()||[];
+      $("bkView").innerHTML='<table><thead><tr>'+h.map(c=>'<th>'+esc(c)+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+h.map((_,k)=>'<td>'+esc(r[k]??"")+'</td>').join("")+'</tr>').join("")+'</tbody></table>';
+    };
+    $("bkTabs").innerHTML=wb.SheetNames.map((t,i)=>'<button class="chip" type="button" data-s="'+i+'">'+esc(t)+'</button>').join("");
+    show(0);$("bkTabs").onclick=ev=>{const b=ev.target.closest("[data-s]");if(b)show(+b.dataset.s)};
+  }catch(_){$("bkView").innerHTML='<div class="empty">לא הצלחתי לפתוח את הקובץ. אפשר להוריד אותו.</div>'}
+}
+$("bkB").addEventListener("click",bkOpen);
+$("bkClose").addEventListener("click",()=>$("bkDlg").close());
+$("bkBack").addEventListener("click",()=>{$("bkPrev").hidden=true;$("bkList").hidden=false});
+$("bkList").addEventListener("click",ev=>{const v=ev.target.closest("[data-v]"),d=ev.target.closest("[data-d]");if(v)bkView(v.dataset.v);if(d)bkDownload(d.dataset.d)});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")load()});
 window.addEventListener("online",()=>{updSync();load()});
 window.addEventListener("offline",()=>{updSync();if(me())fromCache()});
