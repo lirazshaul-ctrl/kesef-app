@@ -230,6 +230,8 @@ const nf0=new Intl.NumberFormat("he-IL",{maximumFractionDigits:0}),nf2=new Intl.
 const m0=n=>"₪"+nf0.format(Math.round(n)),m2=n=>"₪"+nf2.format(n);
 const lab=iso=>{const [y,m,d]=String(iso).split("-");return +d+"."+(+m)+"."+String(y).slice(2)};
 const todayISO=()=>{const t=new Date();return t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0")};
+const chargeFor=iso=>{const [y,m,d]=String(iso).split("-").map(Number);const t=new Date(y,m-1+(d>=2?1:0),2);return t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-02"};
+const seqOf=e=>e.seq!=null?e.seq:"?";
 const nextCharges=()=>{const t=new Date(),out=[];let y=t.getFullYear(),m=t.getMonth()+(t.getDate()>=2?1:0);for(let i=0;i<4;i++){const d=new Date(y,m+i,2);out.push(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-02")}return out};
 let pending=new Set(),flushing=false;
 let all=[],cur=null,sb=null,user=null,editing=null,lastDel=null,toastT=0,delArm=false;
@@ -283,7 +285,7 @@ function render(){
   const ws=Object.entries(W).sort((a,b)=>b[1]-a[1]);
   $("who").innerHTML=ws.map(w=>'<div class="who"><span>'+esc(w[0])+'</span><b class="due">'+m2(w[1])+'</b></div>').join("")||'<div class="empty ok">כולם החזירו. אין חובות פתוחים</div>';
   const op=A.filter(x=>x.c.rem>0).sort((a,b)=>String(b.e.date).localeCompare(String(a.e.date)));
-  $("open").innerHTML=op.map(x=>'<button type="button" class="row" data-id="'+esc(x.e.id)+'"><i class="c" style="background:'+(CCOL[x.e.cat]||"#868e96")+'"></i><span><span class="t">'+esc(x.e.desc)+'</span><br><span class="m">#'+esc(x.e.id)+' · '+esc(x.c.payer)+' · חיוב '+esc(lab(x.e.charge))+'</span></span>'+stTag(x.c)+'<span class="a">'+m2(x.c.exp)+'</span></button>').join("")||'<div class="empty">אין החזרים פתוחים</div>';
+  $("open").innerHTML=op.map(x=>'<button type="button" class="row" data-id="'+esc(x.e.id)+'"><i class="c" style="background:'+(CCOL[x.e.cat]||"#868e96")+'"></i><span><span class="t">'+esc(x.e.desc)+'</span><br><span class="m">#'+esc(seqOf(x.e))+' · '+esc(x.c.payer)+' · חיוב '+esc(lab(x.e.charge))+'</span></span>'+stTag(x.c)+'<span class="a">'+m2(x.c.exp)+'</span></button>').join("")||'<div class="empty">אין החזרים פתוחים</div>';
   // list
   const q=$("q").value.trim().toLowerCase(),fo=$("fOwn").value,fc=$("fCard").value,fk=$("fCat").value;
   const R=L.filter(x=>(!q||String(x.e.desc).toLowerCase().includes(q))&&(!fc||x.e.card===fc)&&(!fk||(x.e.cat||"אחר")===fk)&&(fo==="all"||(fo==="mine"&&x.c.exp===0)||(fo==="other"&&x.c.exp>0)||(fo==="open"&&x.c.rem>0))).sort((a,b)=>String(b.e.date).localeCompare(String(a.e.date))||(b.e.id-a.e.id));
@@ -296,13 +298,13 @@ function paintSegs(){segs($("iCat"),CATS.map(c=>c[0]),"cat",CCOL);segs($("iOwn")
   $("iPayer").placeholder=fm.own==="הורים"?"הורים":fm.own==="משותף עם אח"?"אח":"שם";}
 function openDlg(e,focusRefund){
   editing=e||null;delArm=false;$("delB").textContent="מחיקה";$("delB").hidden=!e;$("err").textContent="";
-  $("dlgT").textContent=e?"עריכת הוצאה #"+e.id:"הוצאה חדשה";
-  const ch=[...new Set(charges().concat(nextCharges(),cur?[cur]:[]))].sort();
+  $("dlgT").textContent=e?"עריכת הוצאה #"+seqOf(e)+" בחיוב "+lab(e.charge):"הוצאה חדשה";
+  const ch=[...new Set(charges().concat(nextCharges(),cur?[cur]:[],[chargeFor(todayISO())]))].sort();
   $("iCharge").innerHTML=ch.map(c=>'<option value="'+esc(c)+'">חיוב '+esc(lab(c))+'</option>').join("");
   $("iCard").innerHTML=CARDS.concat(e&&e.card&&!CARDS.includes(e.card)?[e.card]:[]).map(c=>'<option>'+esc(c)+'</option>').join("");
   $("iMeth").innerHTML=METH.map(c=>'<option value="'+esc(c)+'">'+(c?esc(c):"—")+'</option>').join("");
   $("iDesc").value=e?e.desc:"";$("iAmt").value=e?e.amount:"";$("iDate").value=e?e.date:todayISO();
-  $("iCharge").value=e?e.charge:(cur||nextCharges()[0]);
+  $("iCharge").value=e?e.charge:chargeFor(todayISO());
   $("iCard").value=e?(e.card||CARDS[0]):(localStorageGet("card")||CARDS[0]);
   $("iPayer").value=e&&e.payer||"";$("iExp").value=e&&e.expected!=null?e.expected:"";$("iRet").value=e&&e.returned?e.returned:"";
   $("iMeth").value=e&&e.method||"";$("iNotes").value=e&&e.notes||"";
@@ -312,7 +314,7 @@ function openDlg(e,focusRefund){
 }
 function localStorageGet(k){try{return localStorage.getItem("kesef-"+k)}catch(_){return null}}
 function localStorageSet(k,v){try{localStorage.setItem("kesef-"+k,v)}catch(_){}}
-const fromRow=r=>({uid:r.uid,id:r.id,charge:r.charge,date:r.date,desc:r.description,cat:r.cat,amount:+r.amount,owner:r.who,card:r.card,payer:r.payer,expected:r.expected==null?null:+r.expected,returned:r.returned==null?null:+r.returned,method:r.method,status:r.status,notes:r.notes});
+const fromRow=r=>({uid:r.uid,id:r.id,seq:r.seq==null?null:+r.seq,charge:r.charge,date:r.date,desc:r.description,cat:r.cat,amount:+r.amount,owner:r.who,card:r.card,payer:r.payer,expected:r.expected==null?null:+r.expected,returned:r.returned==null?null:+r.returned,method:r.method,status:r.status,notes:r.notes});
 const toRow=e=>({owner:me(),id:e.id,charge:e.charge,date:e.date,description:e.desc,cat:e.cat,amount:e.amount,who:e.owner,card:e.card,payer:e.payer,expected:e.expected,returned:e.returned,method:e.method,status:e.status,notes:e.notes});
 const num=v=>v===""||v==null?null:Math.round(parseFloat(v)*100)/100;
 
@@ -371,8 +373,9 @@ async function save(ev){
   $("saveB").disabled=true;$("err").textContent="";$("sync").textContent="שומר…";
   try{
     const how=await persist({op:"up",uid:row.uid,row});
+    const sv=all.find(x=>x.uid===row.uid);if(sv&&sv.seq==null)sv.seq=Math.max(0,...all.filter(x=>x.charge===sv.charge&&x.uid!==sv.uid).map(x=>+x.seq||0))+1;
     localStorageSet("card",body.card);cur=body.charge;$("dlg").close();render();
-    toast(how==="queued"?"נשמר בטלפון. יסונכרן כשיחזור חיבור":(editing?"נשמר":"נוספה הוצאה #"+id),null);
+    toast(how==="queued"?"נשמר בטלפון. יסונכרן כשיחזור חיבור":(editing?"נשמר":"נוספה הוצאה #"+(sv?seqOf(sv):"")+" לחיוב "+lab(sv?sv.charge:body.charge)),null);
   }catch(x){$("err").textContent=x&&x.code==="23505"?"המספר כבר תפוס, רענן ונסה שוב":"השמירה נכשלה. נסה שוב"}
   finally{$("saveB").disabled=false;updSync()}
 }
@@ -433,9 +436,9 @@ async function auth(kind){
   finally{$("lIn").disabled=$("lUp").disabled=false}
 }
 function csv(){
-  const head=["מס׳","חיוב","תאריך","תיאור","קטגוריה","סכום","של מי","כרטיס","ממי","צפוי להחזר","הוחזר","אמצעי","סטטוס","הערות"];
+  const head=["מס׳ בחיוב","מזהה","חיוב","תאריך","תיאור","קטגוריה","סכום","של מי","כרטיס","ממי","צפוי להחזר","הוחזר","אמצעי","סטטוס","הערות"];
   const q=v=>{const t=v==null?"":String(v);return /[",\n]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t};
-  const body=all.map(e=>[e.id,e.charge,e.date,e.desc,e.cat,e.amount,e.owner,e.card,e.payer,e.expected,e.returned,e.method,e.status,e.notes].map(q).join(","));
+  const body=all.map(e=>[e.seq,e.id,e.charge,e.date,e.desc,e.cat,e.amount,e.owner,e.card,e.payer,e.expected,e.returned,e.method,e.status,e.notes].map(q).join(","));
   const blob=new Blob(["﻿"+[head.join(",")].concat(body).join("\n")],{type:"text/csv;charset=utf-8"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="kesef-"+todayISO()+".csv";document.body.appendChild(a);a.click();a.remove();
 }
@@ -484,6 +487,7 @@ $("bkList").addEventListener("click",ev=>{const v=ev.target.closest("[data-v]"),
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")load()});
 window.addEventListener("online",()=>{updSync();load()});
 window.addEventListener("offline",()=>{updSync();if(me())fromCache()});
+$("iDate").addEventListener("change",()=>{const d=$("iDate").value;if(!d)return;const c=chargeFor(d),sel=$("iCharge");if(![...sel.options].some(o=>o.value===c))sel.insertAdjacentHTML("beforeend",'<option value="'+esc(c)+'">חיוב '+esc(lab(c))+'</option>');sel.value=c});
 $("mPrev").addEventListener("click",()=>{cur=addMonth(cur||pickDefault(),-1);render()});
 $("mNext").addEventListener("click",()=>{cur=addMonth(cur||pickDefault(),1);render()});
 if(!window.supabase){setUser(null)}
