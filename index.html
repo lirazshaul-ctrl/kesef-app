@@ -86,6 +86,7 @@ h2{font-size:20px;margin:0 0 14px;font-weight:700}
 .tag.wait{background:color-mix(in srgb,var(--due) 18%,transparent);color:var(--due)}
 .tag.part{background:color-mix(in srgb,#f08c00 22%,transparent);color:light-dark(#a35b00,#ffc078)}
 .tag.done{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.tag.cred,.row .a.neg{color:var(--ok)}
 .empty{padding:28px 0;color:var(--mute);text-align:center}
 .note{background:var(--plane);border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:15px}
 .fab{position:fixed;inset-inline-start:max(16px,env(safe-area-inset-left,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));z-index:5;box-shadow:0 4px 14px rgba(0,0,0,.25);font-size:17px;padding:14px 22px}
@@ -157,7 +158,7 @@ legend{font-weight:700;padding:0 6px}
     <h2>כל העסקאות בחיוב</h2>
     <div class="tools">
       <input id="q" type="search" placeholder="חיפוש לפי שם עסק" aria-label="חיפוש">
-      <select id="fOwn" aria-label="סינון"><option value="all">הכל</option><option value="mine">רק שלי</option><option value="other">לא שלי</option><option value="open">מחכה להחזר</option></select>
+      <select id="fOwn" aria-label="סינון"><option value="all">הכל</option><option value="mine">רק שלי</option><option value="other">לא שלי</option><option value="open">מחכה להחזר</option><option value="credit">זיכויים</option></select>
       <select id="fCat" aria-label="קטגוריה"><option value="">כל הקטגוריות</option></select>
       <select id="fCard" aria-label="כרטיס"><option value="">כל הכרטיסים</option></select>
     </div>
@@ -171,6 +172,7 @@ legend{font-weight:700;padding:0 6px}
 <dialog id="dlg" aria-labelledby="dlgT">
 <form id="frm" novalidate>
   <h2 id="dlgT" style="margin:0">הוצאה חדשה</h2>
+  <div class="seg" id="iKind" role="group" aria-label="סוג העסקה"></div>
   <div class="f"><label for="iDesc">תיאור</label><input id="iDesc" autocomplete="off" required></div>
   <div class="two">
     <div class="f"><label for="iAmt">סכום (₪)</label><input id="iAmt" type="number" inputmode="decimal" step="0.01" min="0" required></div>
@@ -182,13 +184,13 @@ legend{font-weight:700;padding:0 6px}
   </div>
   <div class="f"><span class="lg">קטגוריה</span><div class="seg" id="iCat"></div></div>
   <div class="f"><span class="lg">של מי</span><div class="seg" id="iOwn"></div></div>
-  <fieldset id="refund"><legend>החזר</legend>
+  <fieldset id="refund"><legend id="refL">החזר</legend>
     <div class="two">
-      <div class="f"><label for="iPayer">ממי</label><input id="iPayer" autocomplete="off"></div>
-      <div class="f"><label for="iExp">צפוי להחזר (₪)</label><input id="iExp" type="number" inputmode="decimal" step="0.01" min="0"></div>
+      <div class="f"><label for="iPayer" id="payL">ממי</label><input id="iPayer" autocomplete="off"></div>
+      <div class="f"><label for="iExp" id="expL">צפוי להחזר (₪)</label><input id="iExp" type="number" inputmode="decimal" step="0.01" min="0"></div>
     </div>
     <div class="two">
-      <div class="f"><label for="iRet">הוחזר עד עכשיו (₪)</label><input id="iRet" type="number" inputmode="decimal" step="0.01" min="0"></div>
+      <div class="f"><label for="iRet" id="retL">הוחזר עד עכשיו (₪)</label><input id="iRet" type="number" inputmode="decimal" step="0.01" min="0"></div>
       <div class="f"><label for="iMeth">איך</label><select id="iMeth"></select></div>
     </div>
     <div class="f"><span class="lg">סטטוס</span><div class="seg" id="iStat"></div></div>
@@ -218,7 +220,7 @@ legend{font-weight:700;padding:0 6px}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 {
-const CATS=[["סופר ומזון","#2f9e44"],["מסעדות ובילוי","#c2255c"],["חופשות וטיסות","#0c8599"],["דלק ותחבורה","#e8590c"],["חשבונות ומנויים","#1c7ed6"],["קניות","#7048e8"],["ספורט","#e03131"],["טיפוח","#e64980"],["מתנות","#e0a800"],["אחר","#868e96"]];
+const CATS=[["סופר ומזון","#2f9e44"],["מסעדות ובילוי","#c2255c"],["חופשות וטיסות","#0c8599"],["דלק ותחבורה","#e8590c"],["חשבונות ומנויים","#1c7ed6"],["קניות","#7048e8"],["ספורט","#e03131"],["טיפוח","#e64980"],["בריאות","#99582a"],["מתנות","#e0a800"],["אחר","#868e96"]];
 const CCOL=Object.fromEntries(CATS);
 const OWN=["שלי","משותף עם אח","הורים","חברים","אחר"];
 const CARDS=["ישראכרט 5381","מסטרקארד 4985","מקס 5926","דיסקונט 7336"];
@@ -227,7 +229,9 @@ const STAT=["מצפה לעוד החזרים","הוחזר במלואו"];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const nf0=new Intl.NumberFormat("he-IL",{maximumFractionDigits:0}),nf2=new Intl.NumberFormat("he-IL",{minimumFractionDigits:2,maximumFractionDigits:2});
-const m0=n=>"₪"+nf0.format(Math.round(n)),m2=n=>"₪"+nf2.format(n);
+// negative amounts: minus sign before ₪, isolated so it stays in place in RTL text
+const money=(n,f)=>n<0?"\u2066-₪"+f.format(-n)+"\u2069":"₪"+f.format(n);
+const m0=n=>money(Math.round(n)||0,nf0),m2=n=>money(Math.round(n*100)/100||0,nf2);
 const lab=iso=>{const [y,m,d]=String(iso).split("-");return +d+"."+(+m)+"."+String(y).slice(2)};
 const todayISO=()=>{const t=new Date();return t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0")};
 const chargeFor=iso=>{const [y,m,d]=String(iso).split("-").map(Number);const t=new Date(y,m-1+(d>=2?1:0),2);return t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-02"};
@@ -235,19 +239,22 @@ const seqOf=e=>e.seq!=null?e.seq:"?";
 const nextCharges=()=>{const t=new Date(),out=[];let y=t.getFullYear(),m=t.getMonth()+(t.getDate()>=2?1:0);for(let i=0;i<4;i++){const d=new Date(y,m+i,2);out.push(d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-02")}return out};
 let pending=new Set(),flushing=false;
 let all=[],cur=null,sb=null,user=null,editing=null,lastDel=null,toastT=0,delArm=false;
-let fm={cat:"אחר",own:"שלי",stat:""};
+const KIND=["חיוב","זיכוי"];
+let fm={cat:"אחר",own:"שלי",stat:"",kind:"חיוב"};
+const isCredit=()=>fm.kind==="זיכוי";
 
+// a credit is a row with a negative amount; its expected/returned are negative too (money I pass on to others)
 function calc(e){
-  const a=+e.amount||0,o=e.owner||"שלי";
+  const a=+e.amount||0,s=a<0?-1:1,o=e.owner||"שלי";
   const exp=o==="שלי"?0:(e.expected!=null&&e.expected!==""?+e.expected:(o==="משותף עם אח"?a/2:a));
   const ret=+e.returned||0;
-  const closed=exp>0&&(e.status==="הוחזר במלואו"||ret>=exp-0.005);
-  const rem=exp>0&&!closed?Math.max(0,exp-ret):0;
+  const closed=s*exp>0&&(e.status==="הוחזר במלואו"||s*ret>=s*exp-0.005);
+  const rem=s*exp>0&&!closed?exp-ret:0;
   const payer=e.payer||(o==="הורים"?"הורים":o==="משותף עם אח"?"אח":"לא צוין");
-  const st=exp===0?"mine":closed?"done":ret>0?"part":"wait";
-  return {a,exp,ret,rem,mine:a-exp,payer,st,closed};
+  const st=exp===0?"mine":closed?"done":s*ret>0?"part":"wait";
+  return {a,exp,ret:s*Math.min(s*ret,s*exp),rem,mine:a-exp,payer,st,closed,credit:a<0};
 }
-const stTag=c=>c.st==="mine"?"":c.st==="done"?'<span class="tag done">הוחזר</span>':c.st==="part"?'<span class="tag part">חלקי · נשאר '+m0(c.rem)+'</span>':'<span class="tag wait">מחכה '+m0(c.rem)+'</span>';
+const stTag=c=>c.credit?(c.st==="mine"?'<span class="tag cred">זיכוי</span>':c.st==="done"?'<span class="tag done">זיכוי · הועבר</span>':'<span class="tag part">זיכוי · להעביר '+m0(-c.rem)+'</span>'):c.st==="mine"?"":c.st==="done"?'<span class="tag done">הוחזר</span>':c.st==="part"?'<span class="tag part">חלקי · נשאר '+m0(c.rem)+'</span>':'<span class="tag wait">מחכה '+m0(c.rem)+'</span>';
 
 function charges(){const s=new Set(all.map(e=>e.charge).filter(Boolean));return [...s].sort()}
 const addMonth=(iso,n)=>{const [y,m]=String(iso).split("-").map(Number);const d=new Date(y,m-1+n,2);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-02"};
@@ -261,56 +268,59 @@ function render(){
   $("charges").innerHTML=cs.map(c=>'<button class="chip" type="button" data-c="'+esc(c)+'" aria-pressed="'+(c===cur)+'">חיוב '+esc(lab(c))+'</button>').join("")||'<span class="m" style="color:var(--mute)">עוד אין חיובים</span>';
   const L=all.filter(e=>e.charge===cur).map(e=>({e,c:calc(e)}));
   const sum=f=>L.reduce((s,x)=>s+f(x.c),0);
-  const tot=sum(c=>c.a),mine=sum(c=>c.mine),ret=sum(c=>Math.min(c.ret,c.exp)),owe=sum(c=>c.rem),other=Math.max(0,tot-mine-ret-owe);
+  const tot=sum(c=>c.a),mine=sum(c=>c.mine),ret=sum(c=>c.ret),owe=sum(c=>c.rem),other=tot-mine-ret-owe;
   const need=tot-ret;
-  $("need").textContent=m0(need);$("needLbl").textContent="צריך מכספי בחשבון ל-"+lab(cur);
+  $("need").textContent=m0(need);$("needLbl").textContent=(need<-0.5?"צפוי להיכנס לחשבון ב-":"צריך מכספי בחשבון ל-")+lab(cur);
   const dd=Math.round((new Date(cur+"T00:00")-new Date(todayISO()+"T00:00"))/864e5);
   $("days").textContent=dd>0?"עוד "+dd+" ימים לחיוב · אם כולם יחזירו בזמן, תצטרך רק "+m0(need-owe):dd===0?"החיוב היום":"החיוב כבר עבר";
   $("totLbl").textContent="סה״כ החיוב "+m0(tot)+" · "+L.length+" עסקאות";
   const seg=[["ההוצאה שלי",mine,"#111111"],["הוחזר לי",ret+other,"#2b8a3e"],["עוד חייבים לי",owe,"#d9480f"]];
-  $("split").innerHTML=seg.map(s=>'<i style="width:'+(tot?s[1]/tot*100:0)+'%;background:'+s[2]+'"></i>').join("");
+  const segT=seg.reduce((s,x)=>s+Math.max(0,x[1]),0);
+  $("split").innerHTML=seg.map(s=>'<i style="width:'+(segT?Math.max(0,s[1])/segT*100:0)+'%;background:'+s[2]+'"></i>').join("");
   $("legend").innerHTML=seg.map(s=>'<div><span><i class="dot" style="background:'+s[2]+'"></i>'+s[0]+'</span><b>'+m0(s[1])+'</b></div>').join("");
   $("kpis").innerHTML=[["סה״כ חיוב",m0(tot)],["ההוצאות שלי",m0(mine)],["הוחזר לי",m0(ret)],["עוד חייבים לי",m0(owe)]].map(k=>'<div class="kpi"><small>'+k[0]+'</small><b>'+k[1]+'</b></div>').join("");
   // categories (my share)
-  const byCat=CATS.map(([n,col])=>[n,col,L.filter(x=>(x.e.cat||"אחר")===n).reduce((s,x)=>s+x.c.mine,0)]).filter(r=>r[2]>0.004).sort((a,b)=>b[2]-a[2]);
-  const mx=byCat[0]?byCat[0][2]:1;
+  const byCat=CATS.map(([n,col])=>[n,col,L.filter(x=>(x.e.cat||"אחר")===n).reduce((s,x)=>s+x.c.mine,0)]).filter(r=>Math.abs(r[2])>0.004).sort((a,b)=>b[2]-a[2]);
+  const mx=Math.max(1,...byCat.map(r=>r[2])),catT=byCat.reduce((s,r)=>s+Math.max(0,r[2]),0);
   $("catH").textContent="לאן הלך הכסף שלי · "+m0(mine);
-  $("cats").innerHTML=byCat.map(r=>'<div class="bar" data-k="'+esc(r[0])+'" style="cursor:pointer" title="הצג את העסקאות בקטגוריה"><span>'+esc(r[0])+'</span><span class="tr"><i style="width:'+(r[2]/mx*100)+'%;background:'+r[1]+'"></i></span><span class="v">'+m0(r[2])+' <span class="pc">'+Math.round(r[2]/(mine||1)*100)+'%</span></span></div>').join("")||'<div class="empty">אין הוצאות שלך בחיוב הזה</div>';
-  const byCard=CARDS.concat([...new Set(L.map(x=>x.e.card).filter(c=>c&&!CARDS.includes(c)))]).map(k=>[k,L.filter(x=>x.e.card===k).reduce((s,x)=>s+x.c.a,0)]).filter(r=>r[1]>0);
+  $("cats").innerHTML=byCat.map(r=>'<div class="bar" data-k="'+esc(r[0])+'" style="cursor:pointer" title="הצג את העסקאות בקטגוריה"><span>'+esc(r[0])+'</span><span class="tr"><i style="width:'+(Math.max(0,r[2])/mx*100)+'%;background:'+r[1]+'"></i></span><span class="v">'+m0(r[2])+(r[2]>0?' <span class="pc">'+Math.round(r[2]/catT*100)+'%</span>':'')+'</span></div>').join("")||'<div class="empty">אין הוצאות שלך בחיוב הזה</div>';
+  const byCard=CARDS.concat([...new Set(L.map(x=>x.e.card).filter(c=>c&&!CARDS.includes(c)))]).map(k=>[k,L.filter(x=>x.e.card===k).reduce((s,x)=>s+x.c.a,0)]).filter(r=>Math.abs(r[1])>0.004);
   const mc=Math.max(1,...byCard.map(r=>r[1]));
-  $("cards").innerHTML=byCard.map(r=>'<div class="bar"><span>'+esc(r[0])+'</span><span class="tr"><i style="width:'+(r[1]/mc*100)+'%;background:var(--ink)"></i></span><span class="v">'+m0(r[1])+'</span></div>').join("")||'<div class="empty">—</div>';
+  $("cards").innerHTML=byCard.map(r=>'<div class="bar"><span>'+esc(r[0])+'</span><span class="tr"><i style="width:'+(Math.max(0,r[1])/mc*100)+'%;background:var(--ink)"></i></span><span class="v">'+m0(r[1])+'</span></div>').join("")||'<div class="empty">—</div>';
   // who owes me (all charges)
   const A=all.map(e=>({e,c:calc(e)}));const W={};
-  A.forEach(x=>{if(x.c.rem>0)W[x.c.payer]=(W[x.c.payer]||0)+x.c.rem});
-  const ws=Object.entries(W).sort((a,b)=>b[1]-a[1]);
-  $("who").innerHTML=ws.map(w=>'<div class="who"><span>'+esc(w[0])+'</span><b class="due">'+m2(w[1])+'</b></div>').join("")||'<div class="empty ok">כולם החזירו. אין חובות פתוחים</div>';
-  const op=A.filter(x=>x.c.rem>0).sort((a,b)=>String(b.e.date).localeCompare(String(a.e.date)));
+  A.forEach(x=>{if(x.c.rem)W[x.c.payer]=(W[x.c.payer]||0)+x.c.rem});
+  const ws=Object.entries(W).filter(w=>Math.abs(w[1])>0.004).sort((a,b)=>b[1]-a[1]);
+  $("who").innerHTML=ws.map(w=>'<div class="who"><span>'+esc(w[0])+(w[1]<0?' <small class="ok">(אתה צריך להעביר)</small>':'')+'</span><b class="'+(w[1]<0?"ok":"due")+'">'+m2(Math.abs(w[1]))+'</b></div>').join("")||'<div class="empty ok">כולם החזירו. אין חובות פתוחים</div>';
+  const op=A.filter(x=>x.c.rem).sort((a,b)=>String(b.e.date).localeCompare(String(a.e.date)));
   $("open").innerHTML=op.map(x=>'<button type="button" class="row" data-id="'+esc(x.e.id)+'"><i class="c" style="background:'+(CCOL[x.e.cat]||"#868e96")+'"></i><span><span class="t">'+esc(x.e.desc)+'</span><br><span class="m">#'+esc(seqOf(x.e))+' · '+esc(x.c.payer)+' · חיוב '+esc(lab(x.e.charge))+'</span></span>'+stTag(x.c)+'<span class="a">'+m2(x.c.exp)+'</span></button>').join("")||'<div class="empty">אין החזרים פתוחים</div>';
   // list
   const q=$("q").value.trim().toLowerCase(),fo=$("fOwn").value,fc=$("fCard").value,fk=$("fCat").value;
-  const R=L.filter(x=>(!q||String(x.e.desc).toLowerCase().includes(q))&&(!fc||x.e.card===fc)&&(!fk||(x.e.cat||"אחר")===fk)&&(fo==="all"||(fo==="mine"&&x.c.exp===0)||(fo==="other"&&x.c.exp>0)||(fo==="open"&&x.c.rem>0))).sort((a,b)=>String(b.e.date).localeCompare(String(a.e.date))||(b.e.id-a.e.id));
-  $("rows").innerHTML=R.map(x=>'<button type="button" class="row" data-id="'+esc(x.e.id)+'"><i class="c" style="background:'+(CCOL[x.e.cat]||"#868e96")+'"></i><span><span class="t">'+esc(x.e.desc)+'</span><br><span class="m">'+esc(lab(x.e.date))+' · '+esc(x.e.cat||"אחר")+' · '+esc(x.e.card||"")+(x.e.owner&&x.e.owner!=="שלי"?' · '+esc(x.e.owner):'')+(pending.has(x.e.uid)?' · <b style="color:var(--due)">ממתין לסנכרון</b>':'')+'</span></span>'+(stTag(x.c)||'<span></span>')+'<span class="a">'+m2(x.c.a)+'</span></button>').join("")||'<div class="empty">'+(L.length?"אין עסקאות שמתאימות לסינון":"אין עדיין עסקאות בחיוב הזה")+'</div>';
+  const R=L.filter(x=>(!q||String(x.e.desc).toLowerCase().includes(q))&&(!fc||x.e.card===fc)&&(!fk||(x.e.cat||"אחר")===fk)&&(fo==="all"||(fo==="mine"&&x.c.exp===0)||(fo==="other"&&x.c.exp!==0)||(fo==="open"&&x.c.rem!==0)||(fo==="credit"&&x.c.credit))).sort((a,b)=>String(b.e.date).localeCompare(String(a.e.date))||(b.e.id-a.e.id));
+  $("rows").innerHTML=R.map(x=>'<button type="button" class="row" data-id="'+esc(x.e.id)+'"><i class="c" style="background:'+(CCOL[x.e.cat]||"#868e96")+'"></i><span><span class="t">'+esc(x.e.desc)+'</span><br><span class="m">'+esc(lab(x.e.date))+' · '+esc(x.e.cat||"אחר")+' · '+esc(x.e.card||"")+(x.e.owner&&x.e.owner!=="שלי"?' · '+esc(x.e.owner):'')+(pending.has(x.e.uid)?' · <b style="color:var(--due)">ממתין לסנכרון</b>':'')+'</span></span>'+(stTag(x.c)||'<span></span>')+'<span class="a'+(x.c.credit?' neg':'')+'">'+m2(x.c.a)+'</span></button>').join("")||'<div class="empty">'+(L.length?"אין עסקאות שמתאימות לסינון":"אין עדיין עסקאות בחיוב הזה")+'</div>';
 }
 
-function segs(el,list,key,cols){el.innerHTML=list.map(v=>'<button type="button" class="chip" data-v="'+esc(v)+'" aria-pressed="'+(fm[key]===v)+'"'+(cols&&cols[v]?' style="border-inline-start:6px solid '+cols[v]+'"':'')+'>'+esc(v)+'</button>').join("")}
-function paintSegs(){segs($("iCat"),CATS.map(c=>c[0]),"cat",CCOL);segs($("iOwn"),OWN,"own");segs($("iStat"),STAT,"stat");$("refund").hidden=fm.own==="שלי";
+function segs(el,list,key,cols,names){el.innerHTML=list.map(v=>'<button type="button" class="chip" data-v="'+esc(v)+'" aria-pressed="'+(fm[key]===v)+'"'+(cols&&cols[v]?' style="border-inline-start:6px solid '+cols[v]+'"':'')+'>'+esc(names&&names[v]||v)+'</button>').join("")}
+function paintSegs(){const cr=isCredit();segs($("iKind"),KIND,"kind");
+  $("dlgT").textContent=(editing?"עריכת ":"")+(cr?"זיכוי":"הוצאה")+(editing?" #"+seqOf(editing)+" בחיוב "+lab(editing.charge):cr?" חדש":" חדשה");
+  $("refL").textContent=cr?"העברת הזיכוי":"החזר";$("payL").textContent=cr?"למי":"ממי";$("expL").textContent=cr?"צריך להעביר (₪)":"צפוי להחזר (₪)";$("retL").textContent=cr?"הועבר עד עכשיו (₪)":"הוחזר עד עכשיו (₪)";
+  segs($("iCat"),CATS.map(c=>c[0]),"cat",CCOL);segs($("iOwn"),OWN,"own");segs($("iStat"),STAT,"stat",null,cr?{"מצפה לעוד החזרים":"נשאר להעביר","הוחזר במלואו":"הועבר במלואו"}:null);$("refund").hidden=fm.own==="שלי";
   const a=+$("iAmt").value||0;$("iExp").placeholder=fm.own==="משותף עם אח"?nf2.format(a/2)+" (חצי)":nf2.format(a)+" (הכל)";
   $("iPayer").placeholder=fm.own==="הורים"?"הורים":fm.own==="משותף עם אח"?"אח":"שם";}
 function openDlg(e,focusRefund){
   editing=e||null;delArm=false;$("delB").textContent="מחיקה";$("delB").hidden=!e;$("err").textContent="";
-  $("dlgT").textContent=e?"עריכת הוצאה #"+seqOf(e)+" בחיוב "+lab(e.charge):"הוצאה חדשה";
   const ch=[...new Set(charges().concat(nextCharges(),cur?[cur]:[],[chargeFor(todayISO())]))].sort();
   $("iCharge").innerHTML=ch.map(c=>'<option value="'+esc(c)+'">חיוב '+esc(lab(c))+'</option>').join("");
   $("iCard").innerHTML=CARDS.concat(e&&e.card&&!CARDS.includes(e.card)?[e.card]:[]).map(c=>'<option>'+esc(c)+'</option>').join("");
   $("iMeth").innerHTML=METH.map(c=>'<option value="'+esc(c)+'">'+(c?esc(c):"—")+'</option>').join("");
-  $("iDesc").value=e?e.desc:"";$("iAmt").value=e?e.amount:"";$("iDate").value=e?e.date:todayISO();
+  $("iDesc").value=e?e.desc:"";$("iAmt").value=e?Math.abs(e.amount):"";$("iDate").value=e?e.date:todayISO();
   $("iCharge").value=e?e.charge:chargeFor(todayISO());
   $("iCard").value=e?(e.card||CARDS[0]):(localStorageGet("card")||CARDS[0]);
-  $("iPayer").value=e&&e.payer||"";$("iExp").value=e&&e.expected!=null?e.expected:"";$("iRet").value=e&&e.returned?e.returned:"";
+  $("iPayer").value=e&&e.payer||"";$("iExp").value=e&&e.expected!=null?Math.abs(e.expected):"";$("iRet").value=e&&e.returned?Math.abs(e.returned):"";
   $("iMeth").value=e&&e.method||"";$("iNotes").value=e&&e.notes||"";
-  fm={cat:e?(e.cat||"אחר"):"סופר ומזון",own:e?(e.owner||"שלי"):"שלי",stat:e&&e.status||""};
+  fm={cat:e?(e.cat||"אחר"):"סופר ומזון",own:e?(e.owner||"שלי"):"שלי",stat:e&&e.status||"",kind:e&&e.amount<0?"זיכוי":"חיוב"};
   paintSegs();$("dlg").showModal();
-  if(focusRefund){const c=calc(e);if(!$("iRet").value)$("iRet").value=+(c.exp).toFixed(2);fm.stat="הוחזר במלואו";paintSegs();$("iMeth").focus()}else if(!e)$("iDesc").focus();
+  if(focusRefund){const c=calc(e);if(!$("iRet").value)$("iRet").value=Math.abs(c.exp).toFixed(2);fm.stat="הוחזר במלואו";paintSegs();$("iMeth").focus()}else if(!e)$("iDesc").focus();
 }
 function localStorageGet(k){try{return localStorage.getItem("kesef-"+k)}catch(_){return null}}
 function localStorageSet(k,v){try{localStorage.setItem("kesef-"+k,v)}catch(_){}}
@@ -365,9 +375,9 @@ async function save(ev){
   const desc=$("iDesc").value.trim(),amount=num($("iAmt").value),date=$("iDate").value;
   if(!desc||!amount||amount<=0||!date){$("err").textContent="צריך תיאור, סכום ותאריך";return}
   const id=editing?editing.id:Math.max(0,...all.map(e=>+e.id||0))+1;
-  const mineOnly=fm.own==="שלי";
-  const body={id,charge:$("iCharge").value,date,desc,cat:fm.cat,amount,owner:fm.own,card:$("iCard").value,
-    payer:mineOnly?null:($("iPayer").value.trim()||null),expected:mineOnly?null:num($("iExp").value),returned:mineOnly?null:num($("iRet").value),
+  const mineOnly=fm.own==="שלי",credit=isCredit(),sg=v=>v&&credit?-Math.abs(v):v;
+  const body={id,charge:$("iCharge").value,date,desc,cat:fm.cat,amount:sg(amount),owner:fm.own,card:$("iCard").value,
+    payer:mineOnly?null:($("iPayer").value.trim()||null),expected:mineOnly?null:sg(num($("iExp").value)),returned:mineOnly?null:sg(num($("iRet").value)),
     method:mineOnly?null:($("iMeth").value||null),status:mineOnly?null:(fm.stat||null),notes:$("iNotes").value.trim()||null};
   const row=Object.assign(toRow(body),{uid:editing?editing.uid:newUid()});
   $("saveB").disabled=true;$("err").textContent="";$("sync").textContent="שומר…";
@@ -375,7 +385,7 @@ async function save(ev){
     const how=await persist({op:"up",uid:row.uid,row});
     const sv=all.find(x=>x.uid===row.uid);if(sv&&sv.seq==null)sv.seq=Math.max(0,...all.filter(x=>x.charge===sv.charge&&x.uid!==sv.uid).map(x=>+x.seq||0))+1;
     localStorageSet("card",body.card);cur=body.charge;$("dlg").close();render();
-    toast(how==="queued"?"נשמר בטלפון. יסונכרן כשיחזור חיבור":(editing?"נשמר":"נוספה הוצאה #"+(sv?seqOf(sv):"")+" לחיוב "+lab(sv?sv.charge:body.charge)),null);
+    toast(how==="queued"?"נשמר בטלפון. יסונכרן כשיחזור חיבור":(editing?"נשמר":(credit?"נוסף זיכוי #":"נוספה הוצאה #")+(sv?seqOf(sv):"")+" לחיוב "+lab(sv?sv.charge:body.charge)),null);
   }catch(x){$("err").textContent=x&&x.code==="23505"?"המספר כבר תפוס, רענן ונסה שוב":"השמירה נכשלה. נסה שוב"}
   finally{$("saveB").disabled=false;updSync()}
 }
@@ -385,13 +395,13 @@ async function del(){
   const e=editing;
   try{await persist({op:"del",uid:e.uid})}catch(_){$("err").textContent="המחיקה נכשלה";return}
   $("dlg").close();lastDel=e;
-  toast("ההוצאה נמחקה",async()=>{const row=Object.assign(toRow(lastDel),{uid:lastDel.uid});await persist({op:"up",uid:row.uid,row})});
+  toast(e.amount<0?"הזיכוי נמחק":"ההוצאה נמחקה",async()=>{const row=Object.assign(toRow(lastDel),{uid:lastDel.uid});await persist({op:"up",uid:row.uid,row})});
 }
 function toast(t,undo){$("toastT").textContent=t;$("toastU").style.display=undo?"":"none";$("toastU").onclick=async()=>{$("toast").style.display="none";if(undo)try{await undo()}catch(_){}};$("toast").style.display="flex";clearTimeout(toastT);toastT=setTimeout(()=>$("toast").style.display="none",6000)}
 
 $("charges").addEventListener("click",ev=>{const b=ev.target.closest("[data-c]");if(b){cur=b.dataset.c;render()}});
 document.addEventListener("click",ev=>{const r=ev.target.closest(".row[data-id]");if(!r)return;const e=all.find(x=>String(x.id)===r.dataset.id);if(e)openDlg(e,r.closest("#open")!=null)});
-["iCat","iOwn","iStat"].forEach(id=>$(id).addEventListener("click",ev=>{const b=ev.target.closest("[data-v]");if(!b)return;const k={iCat:"cat",iOwn:"own",iStat:"stat"}[id];fm[k]=(k==="stat"&&fm.stat===b.dataset.v)?"":b.dataset.v;paintSegs()}));
+["iCat","iOwn","iStat","iKind"].forEach(id=>$(id).addEventListener("click",ev=>{const b=ev.target.closest("[data-v]");if(!b)return;const k={iCat:"cat",iOwn:"own",iStat:"stat",iKind:"kind"}[id];fm[k]=(k==="stat"&&fm.stat===b.dataset.v)?"":b.dataset.v;paintSegs()}));
 $("iAmt").addEventListener("input",paintSegs);
 $("frm").addEventListener("submit",save);$("cancelB").addEventListener("click",()=>$("dlg").close());$("delB").addEventListener("click",del);
 $("addBtn").addEventListener("click",()=>openDlg(null));
